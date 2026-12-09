@@ -1,4 +1,14 @@
 import { KpmRecord, WorkspaceConfig } from '../types/kpm';
+import { dataUrlToBlob } from './imageCompression';
+import {
+  deleteServerSubmissionFirestore,
+  fetchAdminConfigFirestore,
+  fetchAdminSubmissionsFirestore,
+  fetchPublicConfigFirestore,
+  markServerSubmissionSyncedFirestore,
+  saveAdminConfigFirestore,
+  submitKpmPublicFirestore,
+} from './firebaseDb';
 
 export interface PublicConfigResponse {
   defaultKabupaten: string;
@@ -61,6 +71,7 @@ export interface ServerPendingSubmission {
   geotagText: string;
   keterangan: string;
   photoFileName: string;
+  photoDataUrl?: string;
   syncStatus: 'pending' | 'synced';
   syncedAt: string;
   driveFileId: string;
@@ -68,129 +79,68 @@ export interface ServerPendingSubmission {
 }
 
 export async function fetchPublicConfig(): Promise<PublicConfigResponse> {
-  const res = await fetch('/api/public/config');
-  if (!res.ok) {
-    return {
-      defaultKabupaten: '',
-      defaultPendamping: '',
-      activeBulanUsulan: '',
-    };
-  }
-  return res.json();
+  return await fetchPublicConfigFirestore();
 }
 
 export async function submitKpmPublic(
   payload: PublicSubmissionPayload
 ): Promise<PublicSubmissionReceipt> {
-  const res = await fetch('/api/public/submissions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.error || 'Gagal mengirim usulan mandiri.');
-  }
-  return data;
+  return await submitKpmPublicFirestore(payload);
 }
 
 export async function fetchAdminConfig(
-  accessToken: string
+  _accessToken: string
 ): Promise<WorkspaceConfig> {
-  const res = await fetch('/api/admin/config', {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.error || 'Gagal memuat konfigurasi admin.');
-  }
-  return data;
+  return await fetchAdminConfigFirestore();
 }
 
 export async function saveAdminConfig(
-  accessToken: string,
+  _accessToken: string,
   config: WorkspaceConfig
 ): Promise<WorkspaceConfig> {
-  const res = await fetch('/api/admin/config', {
-    method: 'PUT',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(config),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.error || 'Gagal menyimpan konfigurasi admin.');
-  }
-  return data;
+  return await saveAdminConfigFirestore(config);
 }
 
 export async function fetchAdminSubmissions(
-  accessToken: string
+  _accessToken: string
 ): Promise<ServerPendingSubmission[]> {
-  const res = await fetch('/api/admin/submissions', {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.error || 'Gagal memuat antrean usulan KPM.');
-  }
-  return data;
+  return await fetchAdminSubmissionsFirestore();
 }
 
 export async function fetchAdminUploadBlob(
-  accessToken: string,
-  fileName: string
+  _accessToken: string,
+  fileName: string,
+  photoDataUrl?: string
 ): Promise<Blob> {
+  if (photoDataUrl && photoDataUrl.startsWith('data:image/')) {
+    return dataUrlToBlob(photoDataUrl);
+  }
   const res = await fetch(
     `/api/admin/uploads/${encodeURIComponent(fileName)}`,
     {
-      headers: { Authorization: `Bearer ${accessToken}` },
+      headers: { Authorization: `Bearer ${_accessToken}` },
     }
   );
   if (!res.ok) {
-    throw new Error('Gagal mengunduh file foto dari server.');
+    throw new Error('Gagal mengunduh file foto.');
   }
   return res.blob();
 }
 
 export async function markServerSubmissionSynced(
-  accessToken: string,
+  _accessToken: string,
   idData: string,
   driveFileId: string,
   linkFotoDrive: string
 ): Promise<void> {
-  const res = await fetch(
-    `/api/admin/submissions/${encodeURIComponent(idData)}/synced`,
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ driveFileId, linkFotoDrive }),
-    }
-  );
-  if (!res.ok) {
-    throw new Error('Gagal memperbarui status sinkronisasi usulan.');
-  }
+  await markServerSubmissionSyncedFirestore(idData, driveFileId, linkFotoDrive);
 }
 
 export async function deleteServerSubmission(
-  accessToken: string,
+  _accessToken: string,
   idData: string
 ): Promise<void> {
-  const res = await fetch(
-    `/api/admin/submissions/${encodeURIComponent(idData)}`,
-    {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${accessToken}` },
-    }
-  );
-  if (!res.ok) {
-    throw new Error('Gagal menghapus usulan dari server.');
-  }
+  await deleteServerSubmissionFirestore(idData);
 }
 
 export function serverSubmissionToKpmRecord(

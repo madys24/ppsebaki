@@ -18,6 +18,7 @@ import {
   WorkspaceConfig,
 } from './types/kpm';
 import {
+  formatGoogleAuthError,
   getAccessToken,
   googleSignIn,
   initAuth,
@@ -97,6 +98,9 @@ export default function App() {
   const [needsAuth, setNeedsAuth] = useState<boolean>(true);
   const [isLoggingIn, setIsLoggingIn] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [unauthorizedDomain, setUnauthorizedDomain] = useState<string | null>(
+    null
+  );
 
   const [config, setConfig] = useState<WorkspaceConfig>(EMPTY_CONFIG);
   const [records, setRecords] = useState<KpmRecord[]>([]);
@@ -167,6 +171,7 @@ export default function App() {
   const handleLogin = async () => {
     setIsLoggingIn(true);
     setAuthError(null);
+    setUnauthorizedDomain(null);
     try {
       const res = await googleSignIn();
       if (res) {
@@ -183,11 +188,9 @@ export default function App() {
       setUser(null);
       setAccessToken(null);
       setNeedsAuth(true);
-      setAuthError(
-        err instanceof Error
-          ? err.message
-          : 'Gagal masuk ke Portal Admin. Pastikan Anda menggunakan akun Google Admin yang terdaftar.'
-      );
+      const formatted = formatGoogleAuthError(err);
+      setAuthError(formatted.message);
+      setUnauthorizedDomain(formatted.unauthorizedDomain || null);
     } finally {
       setIsLoggingIn(false);
     }
@@ -292,7 +295,7 @@ export default function App() {
         let driveFileId = '';
         let linkFotoDrive = '';
 
-        if (sub.photoFileName) {
+        if (sub.photoDataUrl || sub.photoFileName) {
           const folder = await ensurePhotoFolder(token, currentFolderId);
           if (folder.id !== currentFolderId) {
             currentFolderId = folder.id;
@@ -302,12 +305,17 @@ export default function App() {
               driveFolderName: folder.name,
             });
           }
-          const blob = await fetchAdminUploadBlob(token, sub.photoFileName);
+          const targetFileName = sub.photoFileName || `${sub.idData}.jpg`;
+          const blob = await fetchAdminUploadBlob(
+            token,
+            targetFileName,
+            sub.photoDataUrl
+          );
           const uploaded = await uploadBusinessPhoto(
             token,
             folder.id,
             blob,
-            sub.photoFileName
+            targetFileName
           );
           driveFileId = uploaded.fileId;
           linkFotoDrive = uploaded.webViewLink;
@@ -732,6 +740,7 @@ export default function App() {
       <GoogleSignInGate
         isLoggingIn={isLoggingIn}
         error={authError}
+        unauthorizedDomain={unauthorizedDomain}
         onLogin={handleLogin}
         onBackToPublic={() => switchMode('public')}
       />

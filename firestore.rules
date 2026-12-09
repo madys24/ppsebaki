@@ -1,0 +1,249 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && (
+          request.auth.token.email == 'androsendy@gmail.com'
+          || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    function isValidPublicConfig(data) {
+      return data.keys().hasAll([
+          'defaultKabupaten',
+          'defaultPendamping',
+          'activeBulanUsulan',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'defaultKabupaten',
+          'defaultPendamping',
+          'activeBulanUsulan',
+          'updatedAt'
+        ])
+        && data.defaultKabupaten == 'Kab. Sukoharjo'
+        && data.defaultPendamping is string && data.defaultPendamping.size() <= 120
+        && data.activeBulanUsulan is string && data.activeBulanUsulan.size() <= 40
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminConfig(data) {
+      return data.keys().hasAll([
+          'spreadsheetId',
+          'spreadsheetTitle',
+          'sheetName',
+          'driveFolderId',
+          'driveFolderName',
+          'defaultPendamping',
+          'defaultKabupaten',
+          'activeBulanUsulan',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'spreadsheetId',
+          'spreadsheetTitle',
+          'sheetName',
+          'driveFolderId',
+          'driveFolderName',
+          'defaultPendamping',
+          'defaultKabupaten',
+          'activeBulanUsulan',
+          'updatedAt'
+        ])
+        && data.spreadsheetId is string && data.spreadsheetId.size() <= 120
+        && data.spreadsheetTitle is string && data.spreadsheetTitle.size() <= 160
+        && data.sheetName is string && data.sheetName.size() <= 100
+        && data.driveFolderId is string && data.driveFolderId.size() <= 120
+        && data.driveFolderName is string && data.driveFolderName.size() <= 120
+        && data.defaultPendamping is string && data.defaultPendamping.size() <= 120
+        && data.defaultKabupaten == 'Kab. Sukoharjo'
+        && data.activeBulanUsulan is string && data.activeBulanUsulan.size() <= 40
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubmissionPayload(data, docId) {
+      return data.keys().hasAll([
+          'idData',
+          'tanggalInput',
+          'namaPendamping',
+          'bulanAktifUsulan',
+          'nama',
+          'nik',
+          'noKk',
+          'usia',
+          'tahunKepesertaan',
+          'kabupatenKota',
+          'kecamatan',
+          'desaKelurahan',
+          'klasterUsaha',
+          'namaUsaha',
+          'produkUsaha',
+          'mulaiUsaha',
+          'pendapatanKotor',
+          'pendapatanBersih',
+          'pendapatanLuarUsaha',
+          'bansosDiterima',
+          'geotagText',
+          'keterangan',
+          'photoDataUrl',
+          'photoFileName',
+          'syncStatus',
+          'syncedAt',
+          'driveFileId',
+          'linkFotoDrive',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'idData',
+          'tanggalInput',
+          'namaPendamping',
+          'bulanAktifUsulan',
+          'nama',
+          'nik',
+          'noKk',
+          'usia',
+          'tahunKepesertaan',
+          'kabupatenKota',
+          'kecamatan',
+          'desaKelurahan',
+          'klasterUsaha',
+          'namaUsaha',
+          'produkUsaha',
+          'mulaiUsaha',
+          'pendapatanKotor',
+          'pendapatanBersih',
+          'pendapatanLuarUsaha',
+          'bansosDiterima',
+          'geotagText',
+          'keterangan',
+          'photoDataUrl',
+          'photoFileName',
+          'syncStatus',
+          'syncedAt',
+          'driveFileId',
+          'linkFotoDrive',
+          'createdAt'
+        ])
+        && data.idData is string && data.idData == docId && data.idData.size() >= 4 && data.idData.size() <= 64
+        && data.tanggalInput is string && data.tanggalInput.size() >= 4 && data.tanggalInput.size() <= 40
+        && data.namaPendamping is string && data.namaPendamping.size() >= 1 && data.namaPendamping.size() <= 120
+        && data.bulanAktifUsulan is string && data.bulanAktifUsulan.size() >= 1 && data.bulanAktifUsulan.size() <= 40
+        && data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 120
+        && data.nik is string && data.nik.size() == 16 && data.nik.matches('^\\d{16}$')
+        && data.noKk is string && data.noKk.size() == 16 && data.noKk.matches('^\\d{16}$')
+        && data.usia is int && data.usia >= 19 && data.usia <= 64
+        && data.tahunKepesertaan is int && data.tahunKepesertaan >= 2007 && data.tahunKepesertaan <= 2030
+        && data.kabupatenKota == 'Kab. Sukoharjo'
+        && data.kecamatan == 'Baki'
+        && data.desaKelurahan is string && data.desaKelurahan.size() >= 1 && data.desaKelurahan.size() <= 100
+        && data.klasterUsaha in [
+          'Makanan & Minuman',
+          'Kerajinan & Jahit',
+          'Jasa & Perdagangan',
+          'Pertanian',
+          'Peternakan'
+        ]
+        && data.namaUsaha is string && data.namaUsaha.size() >= 1 && data.namaUsaha.size() <= 120
+        && data.produkUsaha is string && data.produkUsaha.size() >= 1 && data.produkUsaha.size() <= 120
+        && data.mulaiUsaha is string && data.mulaiUsaha.size() >= 1 && data.mulaiUsaha.size() <= 20
+        && (data.pendapatanKotor is int || data.pendapatanKotor is float) && data.pendapatanKotor >= 0
+        && (data.pendapatanBersih is int || data.pendapatanBersih is float) && data.pendapatanBersih >= 0 && data.pendapatanBersih <= data.pendapatanKotor
+        && (data.pendapatanLuarUsaha is int || data.pendapatanLuarUsaha is float) && data.pendapatanLuarUsaha >= 0
+        && data.bansosDiterima is list
+        && data.bansosDiterima.size() >= 1
+        && data.bansosDiterima.size() <= 3
+        && data.bansosDiterima[0] is string
+        && data.bansosDiterima.hasOnly(['PKH', 'Sembako', 'ATENSI'])
+        && data.geotagText is string && data.geotagText.size() <= 60
+        && data.keterangan is string && data.keterangan.size() <= 1000
+        && data.photoDataUrl is string && data.photoDataUrl.size() <= 750000
+        && (data.photoDataUrl == '' || data.photoDataUrl.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$'))
+        && data.photoFileName is string && data.photoFileName.size() <= 160
+        && data.syncStatus in ['pending', 'synced']
+        && data.syncedAt is string && data.syncedAt.size() <= 40
+        && data.driveFileId is string && data.driveFileId.size() <= 160
+        && data.linkFotoDrive is string && data.linkFotoDrive.size() <= 300
+        && (data.linkFotoDrive == '' || data.linkFotoDrive.matches('^https://.*'))
+        && data.createdAt is timestamp;
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && request.auth.uid == userId;
+      allow list, create, update, delete: if false;
+    }
+
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, create, update, delete: if false;
+    }
+
+    match /publicConfig/{configId} {
+      allow get: if configId == 'active';
+      allow list: if false;
+      allow create, update: if configId == 'active'
+        && isAdmin()
+        && isValidPublicConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /adminConfig/{configId} {
+      allow get: if configId == 'workspace' && isAdmin();
+      allow list: if false;
+      allow create, update: if configId == 'workspace'
+        && isAdmin()
+        && isValidAdminConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /submissions/{submissionId} {
+      allow get: if isValidId(submissionId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(submissionId)
+        && isValidSubmissionPayload(incoming(), submissionId)
+        && incoming().syncStatus == 'pending'
+        && incoming().syncedAt == ''
+        && incoming().driveFileId == ''
+        && incoming().linkFotoDrive == ''
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(submissionId)
+        && isAdmin()
+        && isValidSubmissionPayload(incoming(), submissionId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().idData == existing().idData
+        && incoming().nik == existing().nik
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'syncStatus',
+          'syncedAt',
+          'driveFileId',
+          'linkFotoDrive',
+          'photoDataUrl'
+        ]);
+      allow delete: if isValidId(submissionId) && isAdmin();
+    }
+  }
+}

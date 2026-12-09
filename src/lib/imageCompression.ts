@@ -42,7 +42,13 @@ export async function compressFieldPhoto(
         }
         ctx.drawImage(img, 0, 0, width, height);
 
-        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        let targetQuality = quality;
+        let dataUrl = canvas.toDataURL('image/jpeg', targetQuality);
+        while (dataUrl.length > 650_000 && targetQuality > 0.35) {
+          targetQuality = Number((targetQuality - 0.15).toFixed(2));
+          dataUrl = canvas.toDataURL('image/jpeg', targetQuality);
+        }
+
         canvas.toBlob(
           (blob) => {
             if (!blob) {
@@ -52,7 +58,7 @@ export async function compressFieldPhoto(
             resolve({ blob, dataUrl, width, height });
           },
           'image/jpeg',
-          quality
+          targetQuality
         );
       };
       img.src = reader.result as string;

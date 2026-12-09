@@ -1,0 +1,275 @@
+{
+  "entities": {
+    "PublicConfig": {
+      "title": "PublicConfig",
+      "description": "Pengaturan non-sensitif yang tampil pada formulir pengusulan mandiri KPM.",
+      "type": "object",
+      "properties": {
+        "defaultKabupaten": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "defaultPendamping": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "activeBulanUsulan": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "defaultKabupaten",
+        "defaultPendamping",
+        "activeBulanUsulan",
+        "updatedAt"
+      ]
+    },
+    "AdminConfig": {
+      "title": "AdminConfig",
+      "description": "Pengaturan koneksi Google Sheets dan folder Google Drive khusus admin.",
+      "type": "object",
+      "properties": {
+        "spreadsheetId": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "spreadsheetTitle": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "sheetName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "driveFolderId": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "driveFolderName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "defaultPendamping": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "defaultKabupaten": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "activeBulanUsulan": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "spreadsheetId",
+        "spreadsheetTitle",
+        "sheetName",
+        "driveFolderId",
+        "driveFolderName",
+        "defaultPendamping",
+        "defaultKabupaten",
+        "activeBulanUsulan",
+        "updatedAt"
+      ]
+    },
+    "KpmSubmission": {
+      "title": "KpmSubmission",
+      "description": "Usulan graduasi mandiri KPM PKH yang menunggu sinkronisasi ke Google Sheets & Google Drive.",
+      "type": "object",
+      "properties": {
+        "idData": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "tanggalInput": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40
+        },
+        "namaPendamping": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "bulanAktifUsulan": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "nama": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "nik": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 16,
+          "pattern": "^\\d{16}$"
+        },
+        "noKk": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 16,
+          "pattern": "^\\d{16}$"
+        },
+        "usia": {
+          "type": "integer"
+        },
+        "tahunKepesertaan": {
+          "type": "integer"
+        },
+        "kabupatenKota": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "kecamatan": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "desaKelurahan": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "klasterUsaha": {
+          "type": "string",
+          "enum": [
+            "Makanan & Minuman",
+            "Kerajinan & Jahit",
+            "Jasa & Perdagangan",
+            "Pertanian",
+            "Peternakan"
+          ]
+        },
+        "namaUsaha": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "produkUsaha": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "mulaiUsaha": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "pendapatanKotor": {
+          "type": "number"
+        },
+        "pendapatanBersih": {
+          "type": "number"
+        },
+        "pendapatanLuarUsaha": {
+          "type": "number"
+        },
+        "bansosDiterima": {
+          "type": "array"
+        },
+        "geotagText": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "keterangan": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "photoDataUrl": {
+          "type": "string",
+          "maxLength": 750000
+        },
+        "photoFileName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "syncStatus": {
+          "type": "string",
+          "enum": ["pending", "synced"]
+        },
+        "syncedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "driveFileId": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "linkFotoDrive": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "idData",
+        "tanggalInput",
+        "namaPendamping",
+        "bulanAktifUsulan",
+        "nama",
+        "nik",
+        "noKk",
+        "usia",
+        "tahunKepesertaan",
+        "kabupatenKota",
+        "kecamatan",
+        "desaKelurahan",
+        "klasterUsaha",
+        "namaUsaha",
+        "produkUsaha",
+        "mulaiUsaha",
+        "pendapatanKotor",
+        "pendapatanBersih",
+        "pendapatanLuarUsaha",
+        "bansosDiterima",
+        "geotagText",
+        "keterangan",
+        "photoDataUrl",
+        "photoFileName",
+        "syncStatus",
+        "syncedAt",
+        "driveFileId",
+        "linkFotoDrive",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/publicConfig/{configId}": {
+      "schema": {
+        "$ref": "#/entities/PublicConfig"
+      },
+      "description": "Menyimpan konfigurasi bawaan formulir KPM yang tidak sensitif."
+    },
+    "/adminConfig/{configId}": {
+      "schema": {
+        "$ref": "#/entities/AdminConfig"
+      },
+      "description": "Menyimpan ID Google Sheets & Google Drive khusus admin."
+    },
+    "/submissions/{submissionId}": {
+      "schema": {
+        "$ref": "#/entities/KpmSubmission"
+      },
+      "description": "Menyimpan antrean usulan mandiri KPM sebelum disinkronkan admin ke Google Sheets & Google Drive."
+    }
+  }
+}

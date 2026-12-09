@@ -1,15 +1,20 @@
 import React, { useState } from 'react';
 import {
   ArrowLeft,
+  Check,
   CheckCircle2,
+  Copy,
+  ExternalLink,
   FileSpreadsheet,
   FolderOpen,
   Lock,
 } from 'lucide-react';
+import { FIREBASE_PROJECT_ID } from '../lib/googleAuth';
 
 interface GoogleSignInGateProps {
   isLoggingIn: boolean;
   error: string | null;
+  unauthorizedDomain?: string | null;
   onLogin: () => Promise<void>;
   onBackToPublic: () => void;
 }
@@ -17,10 +22,23 @@ interface GoogleSignInGateProps {
 export const GoogleSignInGate: React.FC<GoogleSignInGateProps> = ({
   isLoggingIn,
   error,
+  unauthorizedDomain = null,
   onLogin,
   onBackToPublic,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
+  const [copiedDomain, setCopiedDomain] = useState(false);
+
+  const handleCopyDomain = async () => {
+    if (!unauthorizedDomain) return;
+    try {
+      await navigator.clipboard.writeText(unauthorizedDomain);
+      setCopiedDomain(true);
+      setTimeout(() => setCopiedDomain(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-8 px-4 sm:px-6 lg:px-8">
@@ -104,8 +122,42 @@ export const GoogleSignInGate: React.FC<GoogleSignInGateProps> = ({
             </div>
 
             {error && (
-              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs sm:text-sm text-red-900">
-                {error}
+              <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-xs sm:text-sm text-red-950 space-y-3">
+                <p className="font-semibold">{error}</p>
+
+                {unauthorizedDomain && (
+                  <div className="bg-white/80 border border-red-200 rounded-lg p-3 space-y-2.5 text-xs text-slate-800">
+                    <p className="leading-relaxed">
+                      Jika Anda membuka aplikasi dari URL hasil deploy atau domain baru, tambahkan domain berikut ke daftar <strong>Authorized domains</strong> di Firebase Authentication:
+                    </p>
+                    <div className="flex items-center justify-between gap-2 bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1.5">
+                      <span className="font-mono text-[11px] text-slate-900 truncate">
+                        {unauthorizedDomain}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleCopyDomain}
+                        className="px-2 py-1 rounded bg-white border border-slate-300 hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1 shrink-0"
+                      >
+                        {copiedDomain ? (
+                          <Check className="w-3 h-3 text-[#0D6E52]" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                        <span>{copiedDomain ? 'Disalin' : 'Salin'}</span>
+                      </button>
+                    </div>
+                    <a
+                      href={`https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/settings`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 font-semibold text-[#0D6E52] hover:underline"
+                    >
+                      <span>Buka Pengaturan Authorized Domains Firebase</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                )}
               </div>
             )}
 

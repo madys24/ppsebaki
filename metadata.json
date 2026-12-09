@@ -1,0 +1,6 @@
+{
+  "name": "Graduasi KPM PKH — Pendataan Lapangan",
+  "description": "Aplikasi mobile-first untuk pendataan dan verifikasi lapangan KPM PKH yang mengusulkan graduasi program pemberdayaan usaha, terintegrasi dengan Google Sheets dan Google Drive.",
+  "requestFramePermissions": ["geolocation", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

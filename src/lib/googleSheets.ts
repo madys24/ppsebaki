@@ -39,6 +39,7 @@ export const SHEET_HEADERS = [
   'STATUS_VERIFIKASI',
   'CATATAN_VERIFIKASI',
   'NAMA_USAHA_MERK',
+  'NO_WHATSAPP',
 ] as const;
 
 async function sheetsFetch(url: string, accessToken: string, init?: RequestInit) {
@@ -157,7 +158,7 @@ export async function writeHeadersAndStyle(
   sheetName: string,
   sheetId?: number
 ): Promise<void> {
-  const range = `${escapeSheetName(sheetName)}!A1:AA1`;
+  const range = `${escapeSheetName(sheetName)}!A1:AB1`;
   await sheetsFetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
       spreadsheetId
@@ -230,7 +231,7 @@ export async function ensureSheetHeaders(
   sheetName: string,
   sheetId?: number
 ): Promise<void> {
-  const range = `${escapeSheetName(sheetName)}!A1:AA1`;
+  const range = `${escapeSheetName(sheetName)}!A1:AB1`;
   const res = await sheetsFetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
       spreadsheetId
@@ -243,20 +244,32 @@ export async function ensureSheetHeaders(
     await writeHeadersAndStyle(accessToken, spreadsheetId, sheetName, sheetId);
     return;
   }
-  if (firstRow.length < SHEET_HEADERS.length) {
-    const colRange = `${escapeSheetName(sheetName)}!AA1`;
+  const missingUpdates: { colRange: string; value: string }[] = [];
+  if (firstRow.length < 27 || !String(firstRow[26] || '').trim()) {
+    missingUpdates.push({
+      colRange: `${escapeSheetName(sheetName)}!AA1`,
+      value: 'NAMA_USAHA_MERK',
+    });
+  }
+  if (firstRow.length < 28 || !String(firstRow[27] || '').trim()) {
+    missingUpdates.push({
+      colRange: `${escapeSheetName(sheetName)}!AB1`,
+      value: 'NO_WHATSAPP',
+    });
+  }
+  for (const upd of missingUpdates) {
     await sheetsFetch(
       `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
         spreadsheetId
-      )}/values/${encodeURIComponent(colRange)}?valueInputOption=RAW`,
+      )}/values/${encodeURIComponent(upd.colRange)}?valueInputOption=RAW`,
       accessToken,
       {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          range: colRange,
+          range: upd.colRange,
           majorDimension: 'ROWS',
-          values: [['NAMA_USAHA_MERK']],
+          values: [[upd.value]],
         }),
       }
     );
@@ -293,6 +306,7 @@ function recordToRow(record: KpmRecord): (string | number)[] {
     record.statusVerifikasi,
     record.catatanVerifikasi,
     record.namaUsaha || '',
+    record.noWhatsapp || '',
   ];
 }
 
@@ -333,6 +347,7 @@ function rowToRecord(row: unknown[], rowIndex: number): KpmRecord {
     nama: cell(4),
     nik: cell(5),
     noKk: cell(6),
+    noWhatsapp: cell(27),
     usia: parseNumberCell(row[7]),
     tahunKepesertaan: parseNumberCell(row[8]),
     kabupatenKota: cell(9),
@@ -360,7 +375,7 @@ export async function fetchKpmRecords(
   spreadsheetId: string,
   sheetName: string
 ): Promise<KpmRecord[]> {
-  const range = `${escapeSheetName(sheetName)}!A2:AA`;
+  const range = `${escapeSheetName(sheetName)}!A2:AB`;
   const res = await sheetsFetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
       spreadsheetId
@@ -380,7 +395,7 @@ export async function appendKpmRecord(
   sheetName: string,
   record: KpmRecord
 ): Promise<void> {
-  const range = `${escapeSheetName(sheetName)}!A:AA`;
+  const range = `${escapeSheetName(sheetName)}!A:AB`;
   await sheetsFetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
       spreadsheetId
@@ -406,7 +421,7 @@ export async function updateKpmRecord(
   if (!record.rowIndex) {
     throw new Error('Nomor baris spreadsheet tidak ditemukan.');
   }
-  const range = `${escapeSheetName(sheetName)}!A${record.rowIndex}:AA${record.rowIndex}`;
+  const range = `${escapeSheetName(sheetName)}!A${record.rowIndex}:AB${record.rowIndex}`;
   await sheetsFetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
       spreadsheetId

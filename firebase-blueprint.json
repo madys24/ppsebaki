@@ -126,6 +126,12 @@
           "maxLength": 16,
           "pattern": "^\\d{16}$"
         },
+        "noWhatsapp": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 20,
+          "pattern": "^(0|62)8\\d{7,12}$"
+        },
         "usia": {
           "type": "integer"
         },
@@ -227,6 +233,7 @@
         "nama",
         "nik",
         "noKk",
+        "noWhatsapp",
         "usia",
         "tahunKepesertaan",
         "kabupatenKota",
@@ -250,6 +257,48 @@
         "linkFotoDrive",
         "createdAt"
       ]
+    },
+    "AllowedAccount": {
+      "title": "AllowedAccount",
+      "description": "Daftar akun Google Admin dan Pendamping yang diizinkan membuka Portal Admin dan melihat hasil entrian KPM.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "pendamping"]
+        },
+        "namaPendamping": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "addedBy": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "email",
+        "displayName",
+        "role",
+        "namaPendamping",
+        "addedBy",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -264,6 +313,12 @@
         "$ref": "#/entities/AdminConfig"
       },
       "description": "Menyimpan ID Google Sheets & Google Drive khusus admin."
+    },
+    "/allowedAccounts/{emailId}": {
+      "schema": {
+        "$ref": "#/entities/AllowedAccount"
+      },
+      "description": "Menyimpan daftar akun Google Admin dan Pendamping yang memiliki akses melihat/mengelola hasil entrian KPM."
     },
     "/submissions/{submissionId}": {
       "schema": {

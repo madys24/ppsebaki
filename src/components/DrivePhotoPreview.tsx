@@ -5,6 +5,7 @@ import { fetchDriveImageBlobUrl } from '../lib/googleDrive';
 interface DrivePhotoPreviewProps {
   driveFileId: string;
   linkFotoDrive: string;
+  fallbackPhotoDataUrl?: string;
   accessToken: string | null;
   alt: string;
   className?: string;
@@ -15,6 +16,7 @@ const blobUrlCache = new Map<string, string>();
 export const DrivePhotoPreview: React.FC<DrivePhotoPreviewProps> = ({
   driveFileId,
   linkFotoDrive,
+  fallbackPhotoDataUrl,
   accessToken,
   alt,
   className = 'w-full h-48',
@@ -24,6 +26,14 @@ export const DrivePhotoPreview: React.FC<DrivePhotoPreviewProps> = ({
   );
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
+
+  const safeInlineFallback =
+    fallbackPhotoDataUrl &&
+    /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(
+      fallbackPhotoDataUrl
+    )
+      ? fallbackPhotoDataUrl
+      : null;
 
   useEffect(() => {
     let active = true;
@@ -61,6 +71,20 @@ export const DrivePhotoPreview: React.FC<DrivePhotoPreviewProps> = ({
   }, [driveFileId, accessToken]);
 
   if (!driveFileId && !linkFotoDrive) {
+    if (safeInlineFallback) {
+      return (
+        <div className={`relative overflow-hidden rounded-xl border border-slate-200 bg-slate-100 ${className}`}>
+          <img
+            src={safeInlineFallback}
+            alt={alt}
+            className="w-full h-full object-cover"
+          />
+          <span className="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-slate-900/75 text-white text-[11px] font-medium backdrop-blur-xs">
+            Pratinjau Cloud
+          </span>
+        </div>
+      );
+    }
     return (
       <div
         className={`${className} rounded-xl bg-slate-100 border border-slate-200 flex flex-col items-center justify-center gap-1.5 text-slate-400 p-4`}

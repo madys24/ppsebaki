@@ -8,6 +8,7 @@ import {
   Link2,
   Loader2,
   LogOut,
+  MessageCircle,
   PlusCircle,
   RefreshCw,
   Share2,
@@ -16,12 +17,16 @@ import {
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import {
+  AllowedAccount,
   KABUPATEN_LOCKED,
   KECAMATAN_LOCKED,
   PENDAMPING_OPTIONS,
+  StaffAccess,
+  StaffRole,
   WorkspaceConfig,
 } from '../types/kpm';
 import {
+  buildWhatsappUrl,
   extractSpreadsheetIdFromInput,
   getBulanUsulanOptions,
   getCurrentBulanUsulan,
@@ -34,13 +39,24 @@ import {
 import { ensurePhotoFolder } from '../lib/googleDrive';
 import { ServerPendingSubmission } from '../lib/backendApi';
 import { ConfirmModal } from './ConfirmModal';
+import { AccountsPanel } from './AccountsPanel';
 
 interface GoogleSetupPanelProps {
   user: User | null;
+  staffAccess: StaffAccess | null;
   accessToken: string | null;
   config: WorkspaceConfig;
   pendingSubmissions: ServerPendingSubmission[];
   syncingPending: boolean;
+  allowedAccounts: AllowedAccount[];
+  loadingAccounts: boolean;
+  onAddAccount: (account: {
+    email: string;
+    displayName: string;
+    role: StaffRole;
+    namaPendamping: string;
+  }) => Promise<void>;
+  onDeleteAccount: (email: string) => Promise<void>;
   onConfigChange: (next: WorkspaceConfig) => Promise<void>;
   onSyncPendingSubmissions: () => Promise<void>;
   onDeleteServerSubmission: (idData: string) => Promise<void>;
@@ -51,10 +67,15 @@ interface GoogleSetupPanelProps {
 
 export const GoogleSetupPanel: React.FC<GoogleSetupPanelProps> = ({
   user,
+  staffAccess,
   accessToken,
   config,
   pendingSubmissions,
   syncingPending,
+  allowedAccounts,
+  loadingAccounts,
+  onAddAccount,
+  onDeleteAccount,
   onConfigChange,
   onSyncPendingSubmissions,
   onDeleteServerSubmission,
@@ -62,6 +83,7 @@ export const GoogleSetupPanel: React.FC<GoogleSetupPanelProps> = ({
   onLogout,
   onRequireReauth,
 }) => {
+  const isAdmin = staffAccess?.role === 'admin';
   const [sheetUrlInput, setSheetUrlInput] = useState(config.spreadsheetId || '');
   const [availableTabs, setAvailableTabs] = useState<
     { sheetId: number; title: string }[]
@@ -289,6 +311,92 @@ export const GoogleSetupPanel: React.FC<GoogleSetupPanelProps> = ({
     }
   };
 
+  if (!isAdmin) {
+    return (
+      <div className="space-y-6">
+        <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1 min-w-0">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <Share2 className="w-4 h-4 text-[#0D6E52]" />
+              <span>Tautan Formulir Pengusulan Mandiri untuk KPM</span>
+            </div>
+            <p className="text-xs text-slate-500">
+              Bagikan tautan ini ke grup WhatsApp KPM agar KPM dapat langsung mengisi usulan tanpa login Google.
+            </p>
+            <p className="text-xs font-mono text-slate-700 truncate bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 mt-1">
+              {publicShareUrl}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleCopyShareUrl}
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold whitespace-nowrap shrink-0"
+          >
+            {copiedLink ? 'Tautan Disalin!' : 'Salin Tautan KPM'}
+          </button>
+        </section>
+
+        <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#0D6E52] flex items-center justify-center shrink-0">
+              <UserCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Akun Pendamping Aktif
+              </h2>
+              <p className="text-xs text-slate-500">
+                Anda masuk dengan akses Pendamping PKH untuk melihat hasil entrian KPM.
+              </p>
+            </div>
+          </div>
+
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2 text-sm">
+            <div className="flex justify-between gap-2">
+              <span className="text-slate-500">Nama Akun</span>
+              <span className="font-semibold text-slate-900 text-right">
+                {staffAccess?.displayName || user?.displayName || '-'}
+              </span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-slate-500">Email Google</span>
+              <span className="font-mono text-xs text-slate-800 text-right break-all">
+                {staffAccess?.email || user?.email || '-'}
+              </span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-slate-500">Peran</span>
+              <span className="font-semibold text-[#0D6E52]">Pendamping PKH</span>
+            </div>
+            {staffAccess?.namaPendamping && (
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500">Nama Pendamping</span>
+                <span className="font-medium text-slate-900 text-right">
+                  {staffAccess.namaPendamping}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <p className="text-xs text-slate-500 leading-relaxed">
+            Pengaturan tautan Google Sheets, folder Google Drive, dan penambahan akun petugas hanya dapat dikelola oleh Admin.
+          </p>
+
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={onLogout}
+              className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-2"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Keluar dari Portal</span>
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {feedback && (
@@ -356,30 +464,50 @@ export const GoogleSetupPanel: React.FC<GoogleSetupPanelProps> = ({
             </button>
           </div>
           <ul className="divide-y divide-amber-200/70 bg-white/80 rounded-xl border border-amber-200">
-            {pendingSubmissions.map((item) => (
-              <li
-                key={item.idData}
-                className="px-4 py-3 flex items-center justify-between gap-3 text-sm"
-              >
-                <div className="min-w-0">
-                  <p className="font-semibold text-slate-900 truncate">
-                    {item.nama} · {item.namaUsaha ? `${item.namaUsaha} (${item.produkUsaha})` : item.produkUsaha}
-                  </p>
-                  <p className="text-xs text-slate-600 font-mono tabular-nums">
-                    {item.nik} · Desa {item.desaKelurahan} ·{' '}
-                    {item.photoFileName ? 'Dengan Foto' : 'Tanpa Foto'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onDeleteServerSubmission(item.idData)}
-                  className="min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-500 hover:text-red-700 rounded-lg"
-                  title="Hapus usulan masuk"
+            {pendingSubmissions.map((item) => {
+              const waHref = item.noWhatsapp
+                ? buildWhatsappUrl(item.noWhatsapp, item.nama)
+                : null;
+              return (
+                <li
+                  key={item.idData}
+                  className="px-4 py-3 flex items-center justify-between gap-3 text-sm"
                 >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </li>
-            ))}
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-900 truncate">
+                      {item.nama} · {item.namaUsaha ? `${item.namaUsaha} (${item.produkUsaha})` : item.produkUsaha}
+                    </p>
+                    <p className="text-xs text-slate-600 font-mono tabular-nums">
+                      {item.nik} · Desa {item.desaKelurahan} ·{' '}
+                      {item.noWhatsapp ? `WA ${item.noWhatsapp} · ` : ''}
+                      {item.photoFileName ? 'Dengan Foto' : 'Tanpa Foto'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {waHref && (
+                      <a
+                        href={waHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#0D6E52] text-xs font-semibold inline-flex items-center gap-1"
+                        title="Hubungi via WhatsApp"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">WA</span>
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onDeleteServerSubmission(item.idData)}
+                      className="min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-500 hover:text-red-700 rounded-lg"
+                      title="Hapus usulan masuk"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
@@ -396,7 +524,7 @@ export const GoogleSetupPanel: React.FC<GoogleSetupPanelProps> = ({
                 Database Google Sheets (Admin)
               </h2>
               <p className="text-xs text-slate-500">
-                Menyimpan seluruh 27 kolom rekapitulasi KPM PKH
+                Menyimpan seluruh 28 kolom rekapitulasi KPM PKH (termasuk WhatsApp)
               </p>
             </div>
           </div>
@@ -683,10 +811,18 @@ export const GoogleSetupPanel: React.FC<GoogleSetupPanelProps> = ({
         </div>
       </div>
 
+      {/* Staff Accounts Management (Admin & Pendamping) */}
+      <AccountsPanel
+        accounts={allowedAccounts}
+        loading={loadingAccounts}
+        onAddAccount={onAddAccount}
+        onDeleteAccount={onDeleteAccount}
+      />
+
       <ConfirmModal
         open={Boolean(confirmHeaderModal?.open)}
         title="Hubungkan Spreadsheet Database?"
-        description={`Aplikasi akan terhubung ke "${confirmHeaderModal?.title}" pada tab "${confirmHeaderModal?.sheetName}". Jika baris judul (A1:AA1) masih kosong, sistem akan menambahkan 27 kolom standar pendataan KPM PKH Graduasi.`}
+        description={`Aplikasi akan terhubung ke "${confirmHeaderModal?.title}" pada tab "${confirmHeaderModal?.sheetName}". Jika baris judul (A1:AB1) masih kosong, sistem akan menambahkan 28 kolom standar pendataan KPM PKH Graduasi.`}
         details={[
           `Spreadsheet: ${confirmHeaderModal?.title}`,
           `Tab: ${confirmHeaderModal?.sheetName}`,

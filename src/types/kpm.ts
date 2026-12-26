@@ -29,6 +29,7 @@ export interface KpmRecord {
   nama: string;
   nik: string;
   noKk: string;
+  noWhatsapp: string;
   usia: number | '';
   tahunKepesertaan: number | '';
   kabupatenKota: string;
@@ -45,15 +46,35 @@ export interface KpmRecord {
   geotagText: string; // "lat, lng" or empty
   linkFotoDrive: string;
   driveFileId: string;
+  photoDataUrl?: string; // inline fallback preview for cloud-stored unsynced entries
   keterangan: string;
   statusVerifikasi: StatusVerifikasi;
   catatanVerifikasi: string;
 }
 
+export type StaffRole = 'admin' | 'pendamping';
+
+export interface AllowedAccount {
+  email: string;
+  displayName: string;
+  role: StaffRole;
+  namaPendamping: string;
+  addedBy: string;
+  createdAt?: string;
+}
+
+export interface StaffAccess {
+  email: string;
+  role: StaffRole;
+  displayName: string;
+  namaPendamping: string;
+  isPrimaryAdmin: boolean;
+}
+
 export interface PendingOfflineSubmission {
   localId: string;
   createdAt: string;
-  record: Omit<KpmRecord, 'rowIndex' | 'linkFotoDrive' | 'driveFileId'>;
+  record: Omit<KpmRecord, 'rowIndex' | 'linkFotoDrive' | 'driveFileId' | 'photoDataUrl'>;
   photoDataUrl?: string;
   photoFileName?: string;
 }

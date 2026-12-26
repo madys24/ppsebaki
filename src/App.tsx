@@ -12,8 +12,11 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import {
+  AllowedAccount,
   KpmRecord,
   PendingOfflineSubmission,
+  StaffAccess,
+  StaffRole,
   StatusVerifikasi,
   WorkspaceConfig,
 } from './types/kpm';
@@ -38,10 +41,13 @@ import {
   uploadBusinessPhoto,
 } from './lib/googleDrive';
 import {
+  deleteAllowedAccount,
   deleteServerSubmission,
   fetchAdminConfig,
   fetchAdminSubmissions,
   fetchAdminUploadBlob,
+  fetchAllowedAccounts,
+  fetchMyStaffAccess,
   fetchPublicConfig,
   markServerSubmissionSynced,
   PublicSubmissionPayload,
@@ -49,6 +55,7 @@ import {
   ServerPendingSubmission,
   serverSubmissionToKpmRecord,
   submitKpmPublic,
+  upsertAllowedAccount,
 } from './lib/backendApi';
 import { loadOfflineQueue, saveOfflineQueue } from './lib/storage';
 import { GoogleSignInGate } from './components/GoogleSignInGate';
@@ -103,6 +110,11 @@ export default function App() {
   );
 
   const [config, setConfig] = useState<WorkspaceConfig>(EMPTY_CONFIG);
+  const [staffAccess, setStaffAccess] = useState<StaffAccess | null>(null);
+  const [allowedAccounts, setAllowedAccounts] = useState<AllowedAccount[]>([]);
+  const [loadingAccounts, setLoadingAccounts] = useState<boolean>(false);
+  const [viewingSource, setViewingSource] = useState<'sheets' | 'cloud'>('sheets');
+
   const [records, setRecords] = useState<KpmRecord[]>([]);
   const [loadingRecords, setLoadingRecords] = useState<boolean>(false);
   const [recordsError, setRecordsError] = useState<string | null>(null);
@@ -117,6 +129,7 @@ export default function App() {
   const [focusedVerifyId, setFocusedVerifyId] = useState<string | null>(null);
 
   const autoSyncTriggeredRef = useRef<boolean>(false);
+  const isAdmin = staffAccess?.role === 'admin';
 
   // Sync URL hash <-> mode
   useEffect(() => {
@@ -168,6 +181,22 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
+  const verifyStaffSession = useCallback(
+    async (signedUser: User): Promise<StaffAccess | null> => {
+      const email = (signedUser.email || '').trim().toLowerCase();
+      const access = await fetchMyStaffAccess(
+        email,
+        signedUser.displayName || ''
+      );
+      if (!access) {
+        return null;
+      }
+      setStaffAccess(access);
+      return access;
+    },
+    []
+  );
+
   const handleLogin = async () => {
     setIsLoggingIn(true);
     setAuthError(null);
@@ -175,18 +204,32 @@ export default function App() {
     try {
       const res = await googleSignIn();
       if (res) {
-        // Verify admin role with backend right away
+        const access = await verifyStaffSession(res.user);
+        if (!access) {
+          const email = (res.user.email || '').trim().toLowerCase();
+          await logout().catch(() => {});
+          setUser(null);
+          setAccessToken(null);
+          setStaffAccess(null);
+          setNeedsAuth(true);
+          setAuthError(
+            `Akses ditolak. Akun Google (${email}) belum didaftarkan oleh Admin sebagai Admin atau Pendamping.`
+          );
+          return;
+        }
         const loadedConfig = await fetchAdminConfig(res.accessToken);
         setConfig(loadedConfig);
         setUser(res.user);
         setAccessToken(res.accessToken);
         setNeedsAuth(false);
+        setAdminTab('data');
         autoSyncTriggeredRef.current = false;
       }
     } catch (err: unknown) {
       await logout().catch(() => {});
       setUser(null);
       setAccessToken(null);
+      setStaffAccess(null);
       setNeedsAuth(true);
       const formatted = formatGoogleAuthError(err);
       setAuthError(formatted.message);
@@ -200,10 +243,13 @@ export default function App() {
     await logout();
     setUser(null);
     setAccessToken(null);
+    setStaffAccess(null);
+    setAllowedAccounts([]);
     setNeedsAuth(true);
     setRecords([]);
     setServerSubmissions([]);
     setConfig(EMPTY_CONFIG);
+    setViewingSource('sheets');
     autoSyncTriggeredRef.current = false;
   };
 
@@ -233,11 +279,27 @@ export default function App() {
 
   const refreshAdminAll = useCallback(async () => {
     const token = getAccessToken() || accessToken;
-    if (!token) return;
+    if (!token || !user) return;
 
     setLoadingRecords(true);
     setRecordsError(null);
     try {
+      let currentAccess = staffAccess;
+      if (!currentAccess) {
+        currentAccess = await verifyStaffSession(user);
+        if (!currentAccess) {
+          const email = (user.email || '').trim().toLowerCase();
+          await logout().catch(() => {});
+          setUser(null);
+          setAccessToken(null);
+          setNeedsAuth(true);
+          setAuthError(
+            `Akses ditolak. Akun Google (${email}) belum didaftarkan oleh Admin sebagai Admin atau Pendamping.`
+          );
+          return;
+        }
+      }
+
       const [cfg, subs] = await Promise.all([
         fetchAdminConfig(token),
         fetchAdminSubmissions(token),
@@ -245,11 +307,42 @@ export default function App() {
       setConfig(cfg);
       setServerSubmissions(subs);
 
+      if (currentAccess.role === 'admin') {
+        setLoadingAccounts(true);
+        fetchAllowedAccounts()
+          .then(setAllowedAccounts)
+          .catch(() => {})
+          .finally(() => setLoadingAccounts(false));
+      }
+
       if (cfg.spreadsheetId && cfg.sheetName) {
-        const list = await fetchKpmRecords(token, cfg.spreadsheetId, cfg.sheetName);
-        setRecords(list.slice().reverse());
+        try {
+          const list = await fetchKpmRecords(
+            token,
+            cfg.spreadsheetId,
+            cfg.sheetName
+          );
+          setRecords(list.slice().reverse());
+          setViewingSource('sheets');
+        } catch (sheetErr: unknown) {
+          if (sheetErr instanceof GoogleApiError && sheetErr.status === 401) {
+            throw sheetErr;
+          }
+          // Fall back cleanly to Firestore cloud submissions so Pendamping can still view entries
+          // even when the Admin's Google Sheet is not shared with them yet.
+          setRecords(subs.map(serverSubmissionToKpmRecord));
+          setViewingSource('cloud');
+          if (currentAccess.role === 'admin') {
+            setRecordsError(
+              sheetErr instanceof Error
+                ? `Gagal membaca Google Sheets (${sheetErr.message}). Menampilkan data dari penyimpanan cloud.`
+                : 'Gagal membaca Google Sheets. Menampilkan data dari penyimpanan cloud.'
+            );
+          }
+        }
       } else {
-        setRecords([]);
+        setRecords(subs.map(serverSubmissionToKpmRecord));
+        setViewingSource('cloud');
       }
     } catch (err: unknown) {
       if (err instanceof GoogleApiError && err.status === 401) {
@@ -260,19 +353,19 @@ export default function App() {
         setRecordsError(
           err instanceof Error
             ? err.message
-            : 'Gagal memuat data rekap admin.'
+            : 'Gagal memuat data rekap.'
         );
       }
     } finally {
       setLoadingRecords(false);
     }
-  }, [accessToken]);
+  }, [accessToken, user, staffAccess, verifyStaffSession]);
 
   useEffect(() => {
-    if (appMode === 'admin' && !needsAuth && accessToken) {
+    if (appMode === 'admin' && !needsAuth && accessToken && user) {
       refreshAdminAll();
     }
-  }, [appMode, needsAuth, accessToken, refreshAdminAll]);
+  }, [appMode, needsAuth, accessToken, user, refreshAdminAll]);
 
   const pendingServerSubmissions = useMemo(
     () => serverSubmissions.filter((s) => s.syncStatus === 'pending'),
@@ -370,6 +463,7 @@ export default function App() {
       appMode === 'admin' &&
       !needsAuth &&
       accessToken &&
+      isAdmin &&
       config.spreadsheetId &&
       config.sheetName &&
       pendingServerSubmissions.length > 0 &&
@@ -383,6 +477,7 @@ export default function App() {
     appMode,
     needsAuth,
     accessToken,
+    isAdmin,
     config.spreadsheetId,
     config.sheetName,
     pendingServerSubmissions.length,
@@ -427,6 +522,7 @@ export default function App() {
           nama: item.record.nama,
           nik: item.record.nik,
           noKk: item.record.noKk,
+          noWhatsapp: item.record.noWhatsapp || '',
           usia: Number(item.record.usia),
           tahunKepesertaan: Number(item.record.tahunKepesertaan),
           kabupatenKota: item.record.kabupatenKota,
@@ -585,6 +681,25 @@ export default function App() {
     if (!token) return;
     await deleteServerSubmission(token, idData);
     await refreshAdminAll();
+  };
+
+  const handleAddAllowedAccount = async (account: {
+    email: string;
+    displayName: string;
+    role: StaffRole;
+    namaPendamping: string;
+  }) => {
+    const actorEmail = user?.email || '';
+    if (!actorEmail) throw new Error('Sesi akun tidak ditemukan.');
+    await upsertAllowedAccount(account, actorEmail);
+    const updated = await fetchAllowedAccounts();
+    setAllowedAccounts(updated);
+  };
+
+  const handleDeleteAllowedAccount = async (email: string) => {
+    await deleteAllowedAccount(email);
+    const updated = await fetchAllowedAccounts();
+    setAllowedAccounts(updated);
   };
 
   // =========================================================================
@@ -749,10 +864,29 @@ export default function App() {
 
   const adminTitleMap: Record<AdminTab, string> = {
     data: 'Rekap Data KPM',
-    verifikasi: 'Verifikasi Lapangan',
+    verifikasi: isAdmin ? 'Verifikasi Lapangan' : 'Detail & Kelengkapan',
     input: editingRecord ? 'Ubah Data KPM' : 'Input Data (Admin)',
-    sinkron: 'Pengaturan Google Admin',
+    sinkron: isAdmin ? 'Pengaturan Google & Akun' : 'Akun & Tautan',
   };
+
+  const visibleTabs = isAdmin
+    ? ([
+        { id: 'data', label: `Rekap Data (${records.length})` },
+        { id: 'verifikasi', label: 'Verifikasi' },
+        { id: 'input', label: 'Input Admin' },
+        {
+          id: 'sinkron',
+          label:
+            pendingServerSubmissions.length > 0
+              ? `Pengaturan (${pendingServerSubmissions.length})`
+              : 'Pengaturan & Akun',
+        },
+      ] as const)
+    : ([
+        { id: 'data', label: `Rekap Data (${records.length})` },
+        { id: 'verifikasi', label: 'Kelengkapan' },
+        { id: 'sinkron', label: 'Akun' },
+      ] as const);
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
@@ -764,24 +898,11 @@ export default function App() {
             onClick={() => setAdminTab('data')}
             className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
           >
-            Admin Graduasi PKH
+            {isAdmin ? 'Admin Graduasi PKH' : 'Portal Pendamping PKH'}
           </button>
 
           <nav className="flex items-center gap-6 text-sm font-medium">
-            {(
-              [
-                { id: 'data', label: `Rekap Data (${records.length})` },
-                { id: 'verifikasi', label: 'Verifikasi' },
-                { id: 'input', label: 'Input Admin' },
-                {
-                  id: 'sinkron',
-                  label:
-                    pendingServerSubmissions.length > 0
-                      ? `Pengaturan Google (${pendingServerSubmissions.length})`
-                      : 'Pengaturan Google',
-                },
-              ] as const
-            ).map((nav) => {
+            {visibleTabs.map((nav) => {
               const active = adminTab === nav.id;
               return (
                 <button
@@ -850,10 +971,12 @@ export default function App() {
               {adminTab === 'input' &&
                 'Input atau ubah baris data KPM secara langsung ke Google Sheets.'}
               {adminTab === 'sinkron' &&
-                'Pengaturan Google Sheets, folder foto Google Drive, dan isian bawaan formulir KPM.'}
+                (isAdmin
+                  ? 'Pengaturan Google Sheets, folder foto Google Drive, isian bawaan formulir KPM, dan akun petugas.'
+                  : 'Informasi akun Pendamping aktif dan tautan formulir KPM.')}
             </p>
           </div>
-          {config.spreadsheetTitle && adminTab !== 'sinkron' && (
+          {config.spreadsheetTitle && adminTab !== 'sinkron' && viewingSource === 'sheets' && (
             <div className="text-right text-xs text-slate-500">
               <span>Database: </span>
               <span className="font-semibold text-slate-800">
@@ -873,7 +996,7 @@ export default function App() {
           </div>
         )}
 
-        {pendingServerSubmissions.length > 0 && adminTab !== 'sinkron' && (
+        {isAdmin && pendingServerSubmissions.length > 0 && adminTab !== 'sinkron' && (
           <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="text-sm text-amber-950">
               <p className="font-semibold">
@@ -918,6 +1041,8 @@ export default function App() {
             error={recordsError}
             config={config}
             accessToken={accessToken}
+            isAdmin={isAdmin}
+            viewingSource={viewingSource}
             onRefresh={refreshAdminAll}
             onCreateNew={() => {
               setEditingRecord(null);
@@ -941,6 +1066,7 @@ export default function App() {
             records={records}
             config={config}
             accessToken={accessToken}
+            isAdmin={isAdmin}
             focusedRecordId={focusedVerifyId}
             onSelectRecordId={setFocusedVerifyId}
             onUpdateVerification={handleUpdateVerification}
@@ -948,7 +1074,7 @@ export default function App() {
           />
         )}
 
-        {adminTab === 'input' && (
+        {adminTab === 'input' && isAdmin && (
           <KpmIntakeForm
             mode="admin"
             config={config}
@@ -964,10 +1090,15 @@ export default function App() {
         {adminTab === 'sinkron' && (
           <GoogleSetupPanel
             user={user}
+            staffAccess={staffAccess}
             accessToken={accessToken}
             config={config}
             pendingSubmissions={pendingServerSubmissions}
             syncingPending={syncingPending}
+            allowedAccounts={allowedAccounts}
+            loadingAccounts={loadingAccounts}
+            onAddAccount={handleAddAllowedAccount}
+            onDeleteAccount={handleDeleteAllowedAccount}
             onConfigChange={handleConfigChange}
             onSyncPendingSubmissions={syncPendingToGoogle}
             onDeleteServerSubmission={handleDeleteServerSubmission}
@@ -983,14 +1114,23 @@ export default function App() {
         aria-label="Navigasi admin"
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 pb-safe"
       >
-        <div className="grid grid-cols-4 h-16 items-center">
-          {(
-            [
-              { id: 'data', label: 'Rekap', icon: Database },
-              { id: 'verifikasi', label: 'Verifikasi', icon: ClipboardCheck },
-              { id: 'input', label: 'Input', icon: FilePlus2 },
-              { id: 'sinkron', label: 'Google', icon: FolderSync },
-            ] as const
+        <div
+          className={`grid ${
+            isAdmin ? 'grid-cols-4' : 'grid-cols-3'
+          } h-16 items-center`}
+        >
+          {(isAdmin
+            ? ([
+                { id: 'data', label: 'Rekap', icon: Database },
+                { id: 'verifikasi', label: 'Verifikasi', icon: ClipboardCheck },
+                { id: 'input', label: 'Input', icon: FilePlus2 },
+                { id: 'sinkron', label: 'Pengaturan', icon: FolderSync },
+              ] as const)
+            : ([
+                { id: 'data', label: 'Rekap', icon: Database },
+                { id: 'verifikasi', label: 'Cek', icon: ClipboardCheck },
+                { id: 'sinkron', label: 'Akun', icon: FolderSync },
+              ] as const)
           ).map((tab) => {
             const active = adminTab === tab.id;
             const Icon = tab.icon;
@@ -1007,11 +1147,13 @@ export default function App() {
                 <span className="text-[11px] font-semibold tracking-tight whitespace-nowrap">
                   {tab.label}
                 </span>
-                {tab.id === 'sinkron' && pendingServerSubmissions.length > 0 && (
-                  <span className="absolute top-1.5 right-4 px-1.5 min-w-[16px] h-4 rounded-full bg-amber-600 text-white text-[10px] font-mono font-bold flex items-center justify-center">
-                    {pendingServerSubmissions.length}
-                  </span>
-                )}
+                {isAdmin &&
+                  tab.id === 'sinkron' &&
+                  pendingServerSubmissions.length > 0 && (
+                    <span className="absolute top-1.5 right-4 px-1.5 min-w-[16px] h-4 rounded-full bg-amber-600 text-white text-[10px] font-mono font-bold flex items-center justify-center">
+                      {pendingServerSubmissions.length}
+                    </span>
+                  )}
               </button>
             );
           })}

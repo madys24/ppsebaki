@@ -86,13 +86,13 @@ export const GoogleSignInGate: React.FC<GoogleSignInGateProps> = ({
             <div className="space-y-2">
               <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0D6E52]">
                 <Lock className="w-3.5 h-3.5" />
-                <span>Akses Khusus Admin</span>
+                <span>Akses Admin & Pendamping</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight text-balance">
-                Masuk ke Portal Admin
+                Masuk ke Portal Rekap
               </h1>
               <p className="text-sm text-slate-600 leading-relaxed">
-                Gunakan akun Google Admin untuk mengelola pengaturan Google Sheets & Google Drive serta merekap seluruh usulan mandiri KPM.
+                Gunakan akun Google Admin atau Pendamping PKH yang sudah didaftarkan untuk membuka hasil entrian KPM, mengelola sinkronisasi Google Sheets, dan verifikasi.
               </p>
             </div>
 

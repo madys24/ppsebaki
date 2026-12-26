@@ -10,6 +10,13 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidEmailId(id) {
+      return id is string
+        && id.size() >= 5
+        && id.size() <= 128
+        && id.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -22,13 +29,62 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isAdmin() {
+    function userEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    function isPrimaryAdmin() {
       return isSignedIn()
         && request.auth.token.email_verified == true
-        && (
-          request.auth.token.email == 'androsendy@gmail.com'
-          || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-        );
+        && request.auth.token.email is string
+        && userEmailLower() == 'androsendy@gmail.com';
+    }
+
+    function hasAllowedRole(roles) {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/allowedAccounts/$(userEmailLower()))
+        && get(/databases/$(database)/documents/allowedAccounts/$(userEmailLower())).data.role in roles;
+    }
+
+    function isAdmin() {
+      return isPrimaryAdmin()
+        || (
+          isSignedIn()
+          && request.auth.token.email_verified == true
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        )
+        || hasAllowedRole(['admin']);
+    }
+
+    function isAuthorizedStaff() {
+      return isAdmin() || hasAllowedRole(['admin', 'pendamping']);
+    }
+
+    function isValidAllowedAccount(data, emailId) {
+      return data.keys().hasAll([
+          'email',
+          'displayName',
+          'role',
+          'namaPendamping',
+          'addedBy',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'email',
+          'displayName',
+          'role',
+          'namaPendamping',
+          'addedBy',
+          'createdAt'
+        ])
+        && data.email is string && data.email == emailId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['admin', 'pendamping']
+        && data.namaPendamping is string && data.namaPendamping.size() <= 120
+        && data.addedBy is string && data.addedBy.size() >= 5 && data.addedBy.size() <= 128
+        && data.createdAt is timestamp;
     }
 
     function isValidPublicConfig(data) {
@@ -84,7 +140,7 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    function isValidSubmissionPayload(data, docId) {
+    function isValidSubmissionPayload(data, docId, requireWhatsapp) {
       return data.keys().hasAll([
           'idData',
           'tanggalInput',
@@ -124,6 +180,7 @@ service cloud.firestore {
           'nama',
           'nik',
           'noKk',
+          'noWhatsapp',
           'usia',
           'tahunKepesertaan',
           'kabupatenKota',
@@ -147,6 +204,11 @@ service cloud.firestore {
           'linkFotoDrive',
           'createdAt'
         ])
+        && (
+          requireWhatsapp
+            ? ('noWhatsapp' in data && data.noWhatsapp is string && data.noWhatsapp.matches('^(0|62)8\\d{7,12}$'))
+            : (!('noWhatsapp' in data) || (data.noWhatsapp is string && data.noWhatsapp.size() <= 20))
+        )
         && data.idData is string && data.idData == docId && data.idData.size() >= 4 && data.idData.size() <= 64
         && data.tanggalInput is string && data.tanggalInput.size() >= 4 && data.tanggalInput.size() <= 40
         && data.namaPendamping is string && data.namaPendamping.size() >= 1 && data.namaPendamping.size() <= 120
@@ -195,6 +257,32 @@ service cloud.firestore {
       allow list, create, update, delete: if false;
     }
 
+    match /allowedAccounts/{emailId} {
+      allow get: if isValidEmailId(emailId)
+        && isSignedIn()
+        && request.auth.token.email_verified == true
+        && (
+          (request.auth.token.email is string && emailId == userEmailLower())
+          || isAdmin()
+        );
+      allow list: if isAdmin();
+      allow create: if isValidEmailId(emailId)
+        && isAdmin()
+        && isValidAllowedAccount(incoming(), emailId)
+        && incoming().addedBy == userEmailLower()
+        && incoming().createdAt == request.time;
+      allow update: if isValidEmailId(emailId)
+        && isAdmin()
+        && emailId != 'androsendy@gmail.com'
+        && isValidAllowedAccount(incoming(), emailId)
+        && incoming().email == existing().email
+        && incoming().addedBy == existing().addedBy
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidEmailId(emailId)
+        && isAdmin()
+        && emailId != 'androsendy@gmail.com';
+    }
+
     match /test/{docId} {
       allow get: if docId == 'connection';
       allow list, create, update, delete: if false;
@@ -211,7 +299,7 @@ service cloud.firestore {
     }
 
     match /adminConfig/{configId} {
-      allow get: if configId == 'workspace' && isAdmin();
+      allow get: if configId == 'workspace' && isAuthorizedStaff();
       allow list: if false;
       allow create, update: if configId == 'workspace'
         && isAdmin()
@@ -221,10 +309,10 @@ service cloud.firestore {
     }
 
     match /submissions/{submissionId} {
-      allow get: if isValidId(submissionId) && isAdmin();
-      allow list: if isAdmin();
+      allow get: if isValidId(submissionId) && isAuthorizedStaff();
+      allow list: if isAuthorizedStaff();
       allow create: if isValidId(submissionId)
-        && isValidSubmissionPayload(incoming(), submissionId)
+        && isValidSubmissionPayload(incoming(), submissionId, true)
         && incoming().syncStatus == 'pending'
         && incoming().syncedAt == ''
         && incoming().driveFileId == ''
@@ -232,7 +320,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time;
       allow update: if isValidId(submissionId)
         && isAdmin()
-        && isValidSubmissionPayload(incoming(), submissionId)
+        && isValidSubmissionPayload(incoming(), submissionId, false)
         && incoming().createdAt == existing().createdAt
         && incoming().idData == existing().idData
         && incoming().nik == existing().nik

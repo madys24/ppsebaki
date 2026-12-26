@@ -16,10 +16,14 @@ import {
 import { getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import {
+  AllowedAccount,
   KABUPATEN_LOCKED,
   KECAMATAN_LOCKED,
+  StaffAccess,
+  StaffRole,
   WorkspaceConfig,
 } from '../types/kpm';
+import { normalizeWhatsappNumber } from './formatters';
 import { app, auth } from './googleAuth';
 import type {
   PublicConfigResponse,
@@ -169,6 +173,7 @@ export async function submitKpmPublicFirestore(
     nama: payload.nama.trim().slice(0, 120),
     nik: payload.nik.replace(/\D/g, '').slice(0, 16),
     noKk: payload.noKk.replace(/\D/g, '').slice(0, 16),
+    noWhatsapp: normalizeWhatsappNumber(payload.noWhatsapp || ''),
     usia: Math.trunc(Number(payload.usia)),
     tahunKepesertaan: Math.trunc(Number(payload.tahunKepesertaan)),
     kabupatenKota: KABUPATEN_LOCKED,
@@ -288,6 +293,7 @@ export async function fetchAdminSubmissionsFirestore(): Promise<
         nama: String(data.nama || ''),
         nik: String(data.nik || ''),
         noKk: String(data.noKk || ''),
+        noWhatsapp: String(data.noWhatsapp || ''),
         usia: Number(data.usia || 0),
         tahunKepesertaan: Number(data.tahunKepesertaan || 0),
         kabupatenKota: String(data.kabupatenKota || KABUPATEN_LOCKED),
@@ -343,6 +349,146 @@ export async function deleteServerSubmissionFirestore(
   const path = `submissions/${idData}`;
   try {
     await deleteDoc(doc(db, 'submissions', idData));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export const PRIMARY_ADMIN_EMAIL = 'androsendy@gmail.com';
+
+export async function fetchMyStaffAccessFirestore(
+  rawEmail: string,
+  fallbackDisplayName = ''
+): Promise<StaffAccess | null> {
+  const email = rawEmail.trim().toLowerCase();
+  if (!email) return null;
+
+  if (email === PRIMARY_ADMIN_EMAIL) {
+    return {
+      email,
+      role: 'admin',
+      displayName: fallbackDisplayName || 'Admin Utama',
+      namaPendamping: '',
+      isPrimaryAdmin: true,
+    };
+  }
+
+  const path = `allowedAccounts/${email}`;
+  try {
+    const snap = await getDoc(doc(db, 'allowedAccounts', email));
+    if (!snap.exists()) {
+      return null;
+    }
+    const data = snap.data();
+    const role: StaffRole = data.role === 'admin' ? 'admin' : 'pendamping';
+    return {
+      email,
+      role,
+      displayName: String(data.displayName || fallbackDisplayName || email),
+      namaPendamping: String(data.namaPendamping || ''),
+      isPrimaryAdmin: false,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchAllowedAccountsFirestore(): Promise<AllowedAccount[]> {
+  const path = 'allowedAccounts';
+  try {
+    const q = query(
+      collection(db, 'allowedAccounts'),
+      orderBy('createdAt', 'desc'),
+      limit(100)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      const createdAtRaw = data.createdAt;
+      let createdAtStr = '';
+      if (
+        createdAtRaw &&
+        typeof createdAtRaw === 'object' &&
+        'toDate' in createdAtRaw &&
+        typeof createdAtRaw.toDate === 'function'
+      ) {
+        createdAtStr = createdAtRaw.toDate().toISOString();
+      }
+      return {
+        email: String(data.email || d.id),
+        displayName: String(data.displayName || ''),
+        role: data.role === 'admin' ? 'admin' : 'pendamping',
+        namaPendamping: String(data.namaPendamping || ''),
+        addedBy: String(data.addedBy || ''),
+        createdAt: createdAtStr,
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function upsertAllowedAccountFirestore(
+  account: {
+    email: string;
+    displayName: string;
+    role: StaffRole;
+    namaPendamping: string;
+  },
+  addedByEmail: string
+): Promise<AllowedAccount> {
+  const email = account.email.trim().toLowerCase();
+  const displayName = account.displayName.trim().slice(0, 120);
+  const namaPendamping = account.namaPendamping.trim().slice(0, 120);
+  const addedBy = addedByEmail.trim().toLowerCase();
+  const path = `allowedAccounts/${email}`;
+
+  try {
+    const ref = doc(db, 'allowedAccounts', email);
+    const existingSnap = await getDoc(ref);
+    if (existingSnap.exists()) {
+      const prev = existingSnap.data();
+      await updateDoc(ref, {
+        email,
+        displayName,
+        role: account.role,
+        namaPendamping,
+        addedBy: String(prev.addedBy || addedBy),
+        createdAt: prev.createdAt,
+      });
+    } else {
+      await setDoc(ref, {
+        email,
+        displayName,
+        role: account.role,
+        namaPendamping,
+        addedBy,
+        createdAt: serverTimestamp(),
+      });
+    }
+    return {
+      email,
+      displayName,
+      role: account.role,
+      namaPendamping,
+      addedBy,
+      createdAt: new Date().toISOString(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteAllowedAccountFirestore(
+  rawEmail: string
+): Promise<void> {
+  const email = rawEmail.trim().toLowerCase();
+  if (email === PRIMARY_ADMIN_EMAIL) {
+    throw new Error('Akun Admin Utama tidak dapat dihapus.');
+  }
+  const path = `allowedAccounts/${email}`;
+  try {
+    await deleteDoc(doc(db, 'allowedAccounts', email));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

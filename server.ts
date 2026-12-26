@@ -49,6 +49,7 @@ interface StoredSubmission {
   nama: string;
   nik: string;
   noKk: string;
+  noWhatsapp: string;
   usia: number;
   tahunKepesertaan: number;
   kabupatenKota: string;
@@ -240,6 +241,10 @@ async function startServer() {
       const nama = sanitizeText(body.nama, 120);
       const nik = sanitizeText(body.nik, 16).replace(/\D/g, '');
       const noKk = sanitizeText(body.noKk, 16).replace(/\D/g, '');
+      const rawWaDigits = sanitizeText(body.noWhatsapp, 20).replace(/\D/g, '');
+      const noWhatsapp = rawWaDigits.startsWith('8')
+        ? `0${rawWaDigits}`.slice(0, 15)
+        : rawWaDigits.slice(0, 15);
       const usia = Number(body.usia);
       const tahunKepesertaan = Number(body.tahunKepesertaan);
       const kabupatenKota = KABUPATEN_LOCKED;
@@ -281,6 +286,12 @@ async function startServer() {
       }
       if (!/^\d{16}$/.test(noKk)) {
         res.status(400).json({ error: 'No. KK harus tepat 16 digit angka.' });
+        return;
+      }
+      if (!/^(0|62)8\d{7,12}$/.test(noWhatsapp)) {
+        res.status(400).json({
+          error: 'Nomor WhatsApp tidak valid. Contoh: 081234567890.',
+        });
         return;
       }
       if (!Number.isInteger(usia) || usia < 19 || usia > 64) {
@@ -375,6 +386,7 @@ async function startServer() {
         nama,
         nik,
         noKk,
+        noWhatsapp,
         usia,
         tahunKepesertaan,
         kabupatenKota,

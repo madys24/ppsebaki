@@ -1,14 +1,21 @@
-import { KpmRecord, WorkspaceConfig } from '../types/kpm';
+import { AllowedAccount, KpmRecord, StaffAccess, StaffRole, WorkspaceConfig } from '../types/kpm';
 import { dataUrlToBlob } from './imageCompression';
 import {
+  deleteAllowedAccountFirestore,
   deleteServerSubmissionFirestore,
   fetchAdminConfigFirestore,
   fetchAdminSubmissionsFirestore,
+  fetchAllowedAccountsFirestore,
+  fetchMyStaffAccessFirestore,
   fetchPublicConfigFirestore,
   markServerSubmissionSyncedFirestore,
+  PRIMARY_ADMIN_EMAIL,
   saveAdminConfigFirestore,
   submitKpmPublicFirestore,
+  upsertAllowedAccountFirestore,
 } from './firebaseDb';
+
+export { PRIMARY_ADMIN_EMAIL };
 
 export interface PublicConfigResponse {
   defaultKabupaten: string;
@@ -22,6 +29,7 @@ export interface PublicSubmissionPayload {
   nama: string;
   nik: string;
   noKk: string;
+  noWhatsapp: string;
   usia: number;
   tahunKepesertaan: number;
   kabupatenKota: string;
@@ -55,6 +63,7 @@ export interface ServerPendingSubmission {
   nama: string;
   nik: string;
   noKk: string;
+  noWhatsapp?: string;
   usia: number;
   tahunKepesertaan: number;
   kabupatenKota: string;
@@ -143,6 +152,33 @@ export async function deleteServerSubmission(
   await deleteServerSubmissionFirestore(idData);
 }
 
+export async function fetchMyStaffAccess(
+  email: string,
+  displayName = ''
+): Promise<StaffAccess | null> {
+  return await fetchMyStaffAccessFirestore(email, displayName);
+}
+
+export async function fetchAllowedAccounts(): Promise<AllowedAccount[]> {
+  return await fetchAllowedAccountsFirestore();
+}
+
+export async function upsertAllowedAccount(
+  account: {
+    email: string;
+    displayName: string;
+    role: StaffRole;
+    namaPendamping: string;
+  },
+  addedByEmail: string
+): Promise<AllowedAccount> {
+  return await upsertAllowedAccountFirestore(account, addedByEmail);
+}
+
+export async function deleteAllowedAccount(email: string): Promise<void> {
+  await deleteAllowedAccountFirestore(email);
+}
+
 export function serverSubmissionToKpmRecord(
   sub: ServerPendingSubmission
 ): KpmRecord {
@@ -154,6 +190,7 @@ export function serverSubmissionToKpmRecord(
     nama: sub.nama,
     nik: sub.nik,
     noKk: sub.noKk,
+    noWhatsapp: sub.noWhatsapp || '',
     usia: sub.usia,
     tahunKepesertaan: sub.tahunKepesertaan,
     kabupatenKota: sub.kabupatenKota,
@@ -170,6 +207,7 @@ export function serverSubmissionToKpmRecord(
     geotagText: sub.geotagText,
     linkFotoDrive: sub.linkFotoDrive,
     driveFileId: sub.driveFileId,
+    photoDataUrl: sub.photoDataUrl || '',
     keterangan: sub.keterangan,
     statusVerifikasi: 'Menunggu Verifikasi',
     catatanVerifikasi: '',

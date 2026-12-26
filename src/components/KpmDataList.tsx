@@ -6,6 +6,7 @@ import {
   FileSpreadsheet,
   Loader2,
   MapPin,
+  MessageCircle,
   Pencil,
   Plus,
   RefreshCw,
@@ -22,6 +23,7 @@ import {
 } from '../types/kpm';
 import {
   buildGoogleMapsUrl,
+  buildWhatsappUrl,
   evaluateFieldVerification,
   formatMulaiUsaha,
   formatRupiah,
@@ -37,6 +39,8 @@ interface KpmDataListProps {
   error: string | null;
   config: WorkspaceConfig;
   accessToken: string | null;
+  isAdmin?: boolean;
+  viewingSource?: 'sheets' | 'cloud';
   onRefresh: () => Promise<void>;
   onCreateNew: () => void;
   onEditRecord: (record: KpmRecord) => void;
@@ -51,6 +55,8 @@ export const KpmDataList: React.FC<KpmDataListProps> = ({
   error,
   config,
   accessToken,
+  isAdmin = true,
+  viewingSource = 'sheets',
   onRefresh,
   onCreateNew,
   onEditRecord,
@@ -78,6 +84,7 @@ export const KpmDataList: React.FC<KpmDataListProps> = ({
       return (
         rec.nama.toLowerCase().includes(q) ||
         rec.nik.includes(q) ||
+        (rec.noWhatsapp || '').includes(q) ||
         rec.desaKelurahan.toLowerCase().includes(q) ||
         rec.kecamatan.toLowerCase().includes(q) ||
         rec.produkUsaha.toLowerCase().includes(q) ||
@@ -115,6 +122,7 @@ export const KpmDataList: React.FC<KpmDataListProps> = ({
       'Nama',
       'NIK',
       'No KK',
+      'No WhatsApp',
       'Usia',
       'Tahun Kepesertaan',
       'Kabupaten/Kota',
@@ -146,6 +154,7 @@ export const KpmDataList: React.FC<KpmDataListProps> = ({
       r.nama,
       `'${r.nik}`,
       `'${r.noKk}`,
+      r.noWhatsapp ? `'${r.noWhatsapp}` : '',
       r.usia,
       r.tahunKepesertaan,
       r.kabupatenKota,
@@ -194,7 +203,7 @@ export const KpmDataList: React.FC<KpmDataListProps> = ({
     }
   };
 
-  if (!config.spreadsheetId) {
+  if (!config.spreadsheetId && records.length === 0 && isAdmin && !loading) {
     return (
       <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-4">
         <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-[#0D6E52] flex items-center justify-center mx-auto">
@@ -221,6 +230,13 @@ export const KpmDataList: React.FC<KpmDataListProps> = ({
 
   return (
     <div className="space-y-6">
+      {viewingSource === 'cloud' && (
+        <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl px-4 py-3 text-xs sm:text-sm text-emerald-950">
+          Menampilkan rekap langsung dari penyimpanan cloud ({records.length} usulan KPM).
+          {!isAdmin &&
+            ' Jika Anda memerlukan akses edit Google Sheets langsung, minta Admin membagikan file spreadsheet ke email Google Anda.'}
+        </div>
+      )}
       {/* 4-column KPI strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white border border-slate-200 rounded-2xl p-4">
@@ -258,7 +274,7 @@ export const KpmDataList: React.FC<KpmDataListProps> = ({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari nama KPM, NIK, desa, nama usaha, produk, atau pendamping..."
+              placeholder="Cari nama KPM, NIK, WhatsApp, desa, nama usaha, produk, atau pendamping..."
               className="w-full min-h-[44px] pl-10 pr-3.5 py-2 rounded-xl border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/20 focus:border-[#0D6E52]"
             />
           </div>
@@ -347,7 +363,7 @@ export const KpmDataList: React.FC<KpmDataListProps> = ({
               ? 'Mulai input data KPM PKH langsung di lokasi usaha untuk menyimpan ke Google Sheets dan Google Drive.'
               : 'Coba ubah kata kunci pencarian atau pilih filter klaster lainnya.'}
           </p>
-          {records.length === 0 && (
+          {records.length === 0 && isAdmin && (
             <button
               type="button"
               onClick={onCreateNew}
@@ -384,8 +400,16 @@ export const KpmDataList: React.FC<KpmDataListProps> = ({
                     <p className="text-xs text-slate-600 truncate">
                       {rec.namaUsaha ? `${rec.namaUsaha} (${rec.produkUsaha || '-'})` : rec.produkUsaha || '-'} · {rec.klasterUsaha || '-'} · {rec.desaKelurahan}
                     </p>
-                    <div className="flex items-center gap-2 text-xs text-slate-500 pt-0.5">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 pt-0.5">
                       <StatusIndicator status={rec.statusVerifikasi} compact />
+                      {rec.noWhatsapp && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono tabular-nums text-slate-700">
+                            {rec.noWhatsapp}
+                          </span>
+                        </>
+                      )}
                       <span aria-hidden="true">·</span>
                       <span className="font-mono tabular-nums">
                         {evalCheck.passedCount}/{evalCheck.totalCount} syarat
@@ -425,6 +449,11 @@ export const KpmDataList: React.FC<KpmDataListProps> = ({
                         <p className="text-xs text-slate-500 font-mono tabular-nums">
                           {rec.nik} · {rec.usia} thn · {rec.bansosDiterima.join(', ')}
                         </p>
+                        {rec.noWhatsapp && (
+                          <p className="text-xs text-[#0D6E52] font-mono tabular-nums mt-0.5">
+                            WA: {rec.noWhatsapp}
+                          </p>
+                        )}
                       </td>
                       <td className="py-3 px-4">
                         <p className="text-slate-900">{rec.desaKelurahan}</p>
@@ -455,29 +484,44 @@ export const KpmDataList: React.FC<KpmDataListProps> = ({
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="inline-flex items-center gap-1">
+                          {rec.noWhatsapp && buildWhatsappUrl(rec.noWhatsapp, rec.nama) && (
+                            <a
+                              href={buildWhatsappUrl(rec.noWhatsapp, rec.nama)!}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="p-2 rounded-lg text-[#0D6E52] hover:bg-emerald-50"
+                              title="Hubungi WhatsApp"
+                            >
+                              <MessageCircle className="w-4 h-4" />
+                            </a>
+                          )}
                           <button
                             type="button"
                             onClick={() => onOpenVerify(rec)}
                             className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#0D6E52] hover:bg-emerald-50"
                           >
-                            Verifikasi
+                            {isAdmin && rec.rowIndex ? 'Verifikasi' : 'Detail'}
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => onEditRecord(rec)}
-                            className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100"
-                            title="Ubah data"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget(rec)}
-                            className="p-2 rounded-lg text-slate-500 hover:text-red-700 hover:bg-red-50"
-                            title="Hapus baris"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          {isAdmin && rec.rowIndex && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => onEditRecord(rec)}
+                                className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                                title="Ubah data"
+                              >
+                                <Pencil className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTarget(rec)}
+                                className="p-2 rounded-lg text-slate-500 hover:text-red-700 hover:bg-red-50"
+                                title="Hapus baris"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -528,10 +572,33 @@ export const KpmDataList: React.FC<KpmDataListProps> = ({
               <DrivePhotoPreview
                 driveFileId={selectedRecord.driveFileId}
                 linkFotoDrive={selectedRecord.linkFotoDrive}
+                fallbackPhotoDataUrl={selectedRecord.photoDataUrl}
                 accessToken={accessToken}
                 alt={`Foto usaha ${selectedRecord.nama}`}
                 className="w-full h-56"
               />
+
+              {selectedRecord.noWhatsapp && (
+                <div className="flex items-center justify-between gap-3 bg-emerald-50/60 border border-emerald-200 rounded-xl px-4 py-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <MessageCircle className="w-4 h-4 text-[#0D6E52] shrink-0" />
+                    <span className="font-mono text-xs font-semibold text-slate-900 truncate">
+                      {selectedRecord.noWhatsapp}
+                    </span>
+                  </div>
+                  {buildWhatsappUrl(selectedRecord.noWhatsapp, selectedRecord.nama) && (
+                    <a
+                      href={buildWhatsappUrl(selectedRecord.noWhatsapp, selectedRecord.nama)!}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#0D6E52] hover:bg-[#09553F] text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+                    >
+                      <span>Hubungi WA</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  )}
+                </div>
+              )}
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 bg-slate-50 border border-slate-200 rounded-xl p-4">
                 <div>
@@ -640,28 +707,40 @@ export const KpmDataList: React.FC<KpmDataListProps> = ({
             </div>
 
             <div className="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(selectedRecord)}
-                className="min-h-[44px] px-3.5 py-2 rounded-xl border border-red-200 bg-white text-red-700 hover:bg-red-50 text-xs font-semibold inline-flex items-center gap-1.5"
-              >
-                <Trash2 className="w-4 h-4" />
-                <span>Hapus</span>
-              </button>
-
-              <div className="flex items-center gap-2">
+              {isAdmin && selectedRecord.rowIndex ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    const rec = selectedRecord;
-                    setSelectedRecord(null);
-                    onEditRecord(rec);
-                  }}
-                  className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5"
+                  onClick={() => setDeleteTarget(selectedRecord)}
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl border border-red-200 bg-white text-red-700 hover:bg-red-50 text-xs font-semibold inline-flex items-center gap-1.5"
                 >
-                  <Pencil className="w-4 h-4" />
-                  <span>Ubah</span>
+                  <Trash2 className="w-4 h-4" />
+                  <span>Hapus</span>
                 </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setSelectedRecord(null)}
+                  className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-xs sm:text-sm font-semibold"
+                >
+                  Tutup
+                </button>
+              )}
+
+              <div className="flex items-center gap-2">
+                {isAdmin && selectedRecord.rowIndex && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const rec = selectedRecord;
+                      setSelectedRecord(null);
+                      onEditRecord(rec);
+                    }}
+                    className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <Pencil className="w-4 h-4" />
+                    <span>Ubah</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -671,7 +750,9 @@ export const KpmDataList: React.FC<KpmDataListProps> = ({
                   }}
                   className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0D6E52] hover:bg-[#09553F] text-white text-xs sm:text-sm font-semibold"
                 >
-                  Verifikasi Lapangan
+                  {isAdmin && selectedRecord.rowIndex
+                    ? 'Verifikasi Lapangan'
+                    : 'Lihat Kelengkapan'}
                 </button>
               </div>
             </div>

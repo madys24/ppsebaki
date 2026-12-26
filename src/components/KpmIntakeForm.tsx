@@ -11,6 +11,7 @@ import {
   Loader2,
   MapPin,
   Navigation,
+  Phone,
   RotateCcw,
   Save,
   Send,
@@ -35,6 +36,8 @@ import {
   getBulanUsulanOptions,
   getCurrentBulanUsulan,
   getTotalPendapatanKeluarga,
+  isValidWhatsappNumber,
+  normalizeWhatsappNumber,
   parseNumericInput,
 } from '../lib/formatters';
 import { compressFieldPhoto } from '../lib/imageCompression';
@@ -82,6 +85,7 @@ function createInitialState(
       kabupatenKota: KABUPATEN_LOCKED,
       kecamatan: KECAMATAN_LOCKED,
       namaUsaha: editing.namaUsaha || '',
+      noWhatsapp: editing.noWhatsapp || '',
     };
   }
   return {
@@ -92,6 +96,7 @@ function createInitialState(
     nama: '',
     nik: '',
     noKk: '',
+    noWhatsapp: '',
     usia: '',
     tahunKepesertaan: '',
     kabupatenKota: KABUPATEN_LOCKED,
@@ -173,6 +178,7 @@ export const KpmIntakeForm: React.FC<KpmIntakeFormProps> = ({
           kabupatenKota: KABUPATEN_LOCKED,
           kecamatan: KECAMATAN_LOCKED,
           namaUsaha: editingRecord.namaUsaha || '',
+          noWhatsapp: editingRecord.noWhatsapp || '',
         };
       }
       return {
@@ -317,6 +323,11 @@ export const KpmIntakeForm: React.FC<KpmIntakeFormProps> = ({
     if (!/^\d{16}$/.test(form.noKk.trim())) {
       errs.push('3. No. KK harus tepat 16 digit angka.');
     }
+    if (!isValidWhatsappNumber(form.noWhatsapp)) {
+      errs.push(
+        'Nomor WhatsApp aktif wajib diisi dengan format yang benar (contoh: 081234567890).'
+      );
+    }
     const usiaNum = Number(form.usia);
     if (
       form.usia === '' ||
@@ -407,6 +418,7 @@ export const KpmIntakeForm: React.FC<KpmIntakeFormProps> = ({
       nama: form.nama.trim(),
       nik: form.nik.trim(),
       noKk: form.noKk.trim(),
+      noWhatsapp: normalizeWhatsappNumber(form.noWhatsapp),
       kabupatenKota: KABUPATEN_LOCKED,
       kecamatan: KECAMATAN_LOCKED,
       desaKelurahan: form.desaKelurahan.trim(),
@@ -483,6 +495,7 @@ export const KpmIntakeForm: React.FC<KpmIntakeFormProps> = ({
           nama: form.nama.trim(),
           nik: form.nik.trim(),
           noKk: form.noKk.trim(),
+          noWhatsapp: normalizeWhatsappNumber(form.noWhatsapp),
           usia: Number(form.usia),
           tahunKepesertaan: Number(form.tahunKepesertaan),
           kabupatenKota: KABUPATEN_LOCKED,
@@ -551,6 +564,7 @@ export const KpmIntakeForm: React.FC<KpmIntakeFormProps> = ({
         nama: prepared.nama,
         nik: prepared.nik,
         noKk: prepared.noKk,
+        noWhatsapp: prepared.noWhatsapp,
         usia: prepared.usia,
         tahunKepesertaan: prepared.tahunKepesertaan,
         kabupatenKota: prepared.kabupatenKota,
@@ -922,6 +936,37 @@ export const KpmIntakeForm: React.FC<KpmIntakeFormProps> = ({
               placeholder="Contoh: 2018"
               className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono tabular-nums text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/20 focus:border-[#0D6E52]"
             />
+          </div>
+
+          <div className="md:col-span-2">
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Nomor WhatsApp Aktif <span className="text-red-600">*</span>
+            </label>
+            <div className="relative max-w-md">
+              <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="tel"
+                inputMode="tel"
+                maxLength={16}
+                value={form.noWhatsapp}
+                onChange={(e) =>
+                  updateField(
+                    'noWhatsapp',
+                    e.target.value.replace(/[^\d+]/g, '').slice(0, 16)
+                  )
+                }
+                placeholder="Contoh: 081234567890"
+                className="w-full min-h-[46px] pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 font-mono tabular-nums text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0D6E52]/20 focus:border-[#0D6E52]"
+              />
+            </div>
+            <p className="text-[11px] text-slate-500 mt-1">
+              Digunakan Pendamping PKH untuk menghubungi Anda terkait verifikasi & tindak lanjut usulan.
+            </p>
+            {form.noWhatsapp && !isValidWhatsappNumber(form.noWhatsapp) && (
+              <p className="text-[11px] text-red-600 mt-1">
+                Masukkan nomor WhatsApp Indonesia yang valid (awalan 08 atau 628, 10–14 digit).
+              </p>
+            )}
           </div>
         </div>
 
